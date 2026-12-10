@@ -7,7 +7,10 @@ API REST para gerenciamento de estudantes, cursos e matrículas, desenvolvida co
 - Cadastro, consulta, atualização e exclusão de estudantes, cursos e matrículas.
 - Consulta dos cursos em que um estudante está matriculado.
 - Consulta dos estudantes matriculados em um curso.
-- Autenticação por usuário e senha.
+- Busca e ordenação de estudantes.
+- Paginação, versionamento e limite diário de requisições.
+- Autenticação por usuário e senha, com permissões por modelo.
+- Documentação interativa com Swagger e ReDoc.
 - Administração dos registros pelo Django Admin.
 
 ## Tecnologias
@@ -16,6 +19,11 @@ API REST para gerenciamento de estudantes, cursos e matrículas, desenvolvida co
 - Django
 - Django REST Framework
 - SQLite
+- django-filter
+- drf-yasg (Swagger/ReDoc)
+- django-cors-headers
+- validate-docbr (validação de CPF)
+- Faker (dados de exemplo)
 - python-dotenv
 
 As versões das dependências estão definidas em `requirements.txt`.
@@ -69,7 +77,7 @@ Crie um arquivo `.env` na raiz do projeto e insira a chave gerada:
 DJANGO_SECRET_KEY='substitua-pela-chave-gerada'
 ```
 
-O arquivo `.env` é ignorado pelo Git. Não compartilhe sua chave secreta.
+O arquivo `.env` é ignorado pelo Git. Não compartilhe sua chave secreta. Sem essa variável, o Django não inicia (nem mesmo os testes).
 
 ### 4. Prepare o banco de dados
 
@@ -78,6 +86,13 @@ python manage.py migrate
 ```
 
 O projeto utiliza SQLite. O arquivo `db.sqlite3` será criado localmente.
+
+Opcionalmente, popule o banco com dados fictícios:
+
+```bash
+python popular_banco_estudantes.py   # 50 estudantes
+python popular_banco_cursos.py       # 12 cursos
+```
 
 ### 5. Crie um usuário
 
@@ -97,6 +112,8 @@ Acessos locais:
 
 - API: http://127.0.0.1:8000/
 - Administração: http://127.0.0.1:8000/admin/
+- Documentação Swagger: http://127.0.0.1:8000/swagger/
+- Documentação ReDoc: http://127.0.0.1:8000/redoc/
 
 ## Autenticação
 
@@ -110,6 +127,22 @@ curl --user seu_usuario http://127.0.0.1:8000/estudantes/
 
 O painel administrativo utiliza o formulário de login do Django.
 
+### Permissões
+
+As permissões seguem as permissões de modelo do Django, inclusive para leitura: para consultar estudantes ou matrículas, o usuário precisa da permissão `view_` do modelo correspondente (por exemplo, `escola.view_estudante`); para criar, alterar ou excluir, das permissões `add_`, `change_` e `delete_`. Superusuários têm todas as permissões. As permissões podem ser atribuídas pelo Django Admin.
+
+Os cursos são exceção: qualquer pessoa pode consultá-los, mesmo sem autenticação, e qualquer usuário autenticado pode criá-los, alterá-los e excluí-los.
+
+### Limite de requisições
+
+| Cliente | Limite |
+| --- | --- |
+| Não autenticado | 20 requisições por dia |
+| Autenticado | 50 requisições por dia |
+| Não autenticado em `/matriculas/` | 5 requisições por dia |
+
+Ao atingir o limite, a API responde com `429 Too Many Requests`.
+
 ## Endpoints
 
 Os caminhos abaixo são relativos à URL base da API.
@@ -121,11 +154,41 @@ Os caminhos abaixo são relativos à URL base da API.
 | Cursos | `/cursos/` | GET, POST |
 | Curso por ID | `/cursos/{id}/` | GET, PUT, PATCH, DELETE |
 | Matrículas | `/matriculas/` | GET, POST |
-| Matrícula por ID | `/matriculas/{id}/` | GET, PUT, PATCH, DELETE |
+| Matrícula por ID | `/matriculas/{id}/` | GET |
 | Matrículas de um estudante | `/estudantes/{id}/matriculas/` | GET |
 | Matrículas de um curso | `/cursos/{id}/matriculas/` | GET |
 
-`PUT` substitui os dados do recurso; `PATCH` atualiza apenas os campos enviados.
+`PUT` substitui os dados do recurso; `PATCH` atualiza apenas os campos enviados. Matrículas não podem ser alteradas nem excluídas pela API.
+
+### Paginação
+
+As listagens retornam 20 registros por página, no formato:
+
+```json
+{
+  "count": 50,
+  "next": "http://127.0.0.1:8000/estudantes/?page=2",
+  "previous": null,
+  "results": []
+}
+```
+
+Use o parâmetro `page` para navegar: `/estudantes/?page=2`.
+
+### Busca e ordenação de estudantes
+
+- Busca por nome ou CPF: `/estudantes/?search=termo`
+- Ordenação por nome: `/estudantes/?ordering=nome` (ou `-nome` para ordem decrescente)
+
+### Versionamento
+
+A versão é informada pelo parâmetro `version`. Em `/estudantes/`, a versão `v2` retorna apenas `id`, `nome`, `email` e `numero_celular`:
+
+```bash
+curl --user seu_usuario "http://127.0.0.1:8000/estudantes/?version=v2"
+```
+
+Sem o parâmetro, é usada a versão padrão, com todos os campos.
 
 ### Exemplos de dados para cadastro
 
@@ -133,15 +196,22 @@ Estudante — `POST /estudantes/`:
 
 ```json
 {
-  "nome": "Estudante de Exemplo",
+  "nome": "Exemplo",
   "email": "estudante@example.com",
-  "cpf": "00000000000",
+  "cpf": "52998224725",
   "data_nascimento": "2000-01-15",
-  "numero_celular": "11999999999"
+  "numero_celular": "11 99999-9999"
 }
 ```
 
 Os dados acima são fictícios.
+
+Regras de validação do estudante:
+
+- `cpf`: deve ser um CPF válido (dígitos verificadores corretos), com 11 dígitos sem pontuação, e único no banco.
+- `nome`: só pode conter letras — espaços, números e símbolos são rejeitados.
+- `numero_celular`: deve seguir o formato `NN NNNNN-NNNN`, com espaço e traço.
+- `email`: até 30 caracteres.
 
 Curso — `POST /cursos/`:
 
@@ -152,6 +222,8 @@ Curso — `POST /cursos/`:
   "nivel": "B"
 }
 ```
+
+O `codigo` deve ter de 3 a 10 caracteres e ser único.
 
 Matrícula — `POST /matriculas/`:
 
@@ -185,16 +257,21 @@ Excluir um estudante ou curso também exclui suas matrículas relacionadas.
 ```text
 escola/
 ├── migrations/       # Histórico de alterações do banco
+├── tests/            # Testes automatizados
 ├── admin.py          # Configuração do painel administrativo
 ├── models.py         # Estudantes, cursos e matrículas
+├── permissions.py    # Permissões de modelo incluindo leitura
 ├── serializers.py    # Conversão e validação dos dados da API
-├── tests.py          # Arquivo reservado para testes
+├── throttles.py      # Limite de requisições das matrículas
+├── validators.py     # Validação de CPF, nome e celular
 └── views.py          # Operações e consultas da API
 setup/
-├── settings.py       # Configurações do Django
-└── urls.py           # Rotas da aplicação
-manage.py             # Comandos administrativos
-requirements.txt      # Dependências do projeto
+├── settings.py       # Configurações do Django e do DRF
+└── urls.py           # Rotas da aplicação e da documentação
+manage.py                    # Comandos administrativos
+popular_banco_cursos.py      # Popula o banco com cursos de exemplo
+popular_banco_estudantes.py  # Popula o banco com estudantes fictícios
+requirements.txt             # Dependências do projeto
 ```
 
 ## Verificações
@@ -205,16 +282,23 @@ Verifique a configuração do Django:
 python manage.py check
 ```
 
-Execute os testes disponíveis:
+Execute os testes:
 
 ```bash
 python manage.py test
 ```
 
-Atualmente, `escola/tests.py` ainda não contém casos de teste implementados.
+Para executar apenas um módulo, classe ou teste:
+
+```bash
+python manage.py test escola.tests.test_models
+python manage.py test escola.tests.test_cursos.CursosTestCase
+```
+
+Os testes ficam em `escola/tests/` e cobrem modelos, serializers, autenticação e os endpoints de estudantes, cursos e matrículas. Eles usam um banco de dados temporário, sem alterar o `db.sqlite3`.
 
 ## Ambiente de desenvolvimento
 
-A configuração atual utiliza `DEBUG=True`, SQLite e o servidor local do Django.
+A configuração atual utiliza `DEBUG=True`, SQLite e o servidor local do Django. O CORS libera apenas as origens `http://localhost:8042` e `http://127.0.0.1:8042`.
 
 A publicação em produção exige configuração própria, incluindo `DEBUG=False`, hosts permitidos, gestão de segredos e HTTPS para proteger as credenciais utilizadas pela autenticação HTTP Basic.
