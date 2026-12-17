@@ -7,6 +7,7 @@ from rest_framework.test import APIClient, APITestCase
 from django.contrib.auth.models import User
 
 from escola.models import Estudante
+from escola.serializers import EstudanteSerializer
 
 
 class EstudantesTestCase(APITestCase):
@@ -38,3 +39,24 @@ class EstudantesTestCase(APITestCase):
         response = cast(Response, self.client.get(self.url))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+    def test_requisicao_get_para_listar_um_estudante(self):
+        """Teste de requisição GET para um estudante"""
+        response = cast(Response, self.client.get(self.url + '1/'))
+        dados_estudante = Estudante.objects.get(pk=1)
+        dados_estudante_serializados = EstudanteSerializer(instance=dados_estudante).data
+
+        self.assertEqual(response.data, dados_estudante_serializados)
+
+    def test_requisicao_post_para_criar_um_estudante(self):
+        """Teste de requisição POST para um estudante"""
+        dados = {
+            'nome': 'teste',
+            'email': 'teste@gmail.com',
+            'cpf': '26685233036',
+            'data_nascimento': '2007-08-04',
+            'numero_celular': '85 99999-9999'
+        }
+        response = cast(Response, self.client.post(self.url, dados))
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)

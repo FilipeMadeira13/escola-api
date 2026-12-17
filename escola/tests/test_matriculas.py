@@ -7,6 +7,7 @@ from rest_framework.test import APIClient, APITestCase
 from django.contrib.auth.models import User
 
 from escola.models import Curso, Estudante, Matricula
+from escola.serializers import MatriculaSerializer
 
 
 class MatriculasTestCase(APITestCase):
@@ -46,8 +47,26 @@ class MatriculasTestCase(APITestCase):
             periodo="V",
         )
 
-        def test_requisicao_get_para_listar_matriculas(self):
-            """Teste de requisição GET"""
-            response = cast(Response, self.client.get(self.url))
+    def test_requisicao_get_para_listar_matriculas(self):
+        """Teste de requisição GET"""
+        response = cast(Response, self.client.get(self.url))
 
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_requisicao_get_para_listar_uma_matricula(self):
+            """Teste de requisição GET para uma matricula"""
+            response = cast(Response, self.client.get(self.url + '1/'))
+            dados_matricula = Matricula.objects.get(pk=1)
+            dados_matricula_serializados = MatriculaSerializer(instance=dados_matricula).data
+    
+            self.assertEqual(response.data, dados_matricula_serializados)
+    
+    def test_requisicao_post_para_criar_uma_matricula(self):
+        """Teste de requisição POST para uma matricula"""
+        dados = {
+            'estudante': self.estudante_01.pk,
+            'curso': self.curso_01.pk,
+        }
+        response = cast(Response, self.client.post(self.url, dados))
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
