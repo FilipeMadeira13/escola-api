@@ -54,13 +54,13 @@ class MatriculasTestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_requisicao_get_para_listar_uma_matricula(self):
-            """Teste de requisição GET para uma matricula"""
-            response = cast(Response, self.client.get(self.url + '1/'))
-            dados_matricula = Matricula.objects.get(pk=1)
-            dados_matricula_serializados = MatriculaSerializer(instance=dados_matricula).data
-    
-            self.assertEqual(response.data, dados_matricula_serializados)
-    
+        """Teste de requisição GET para uma matricula"""
+        response = cast(Response, self.client.get(self.url + '1/'))
+        dados_matricula = Matricula.objects.get(pk=1)
+        dados_matricula_serializados = MatriculaSerializer(instance=dados_matricula).data
+
+        self.assertEqual(response.data, dados_matricula_serializados)
+
     def test_requisicao_post_para_criar_uma_matricula(self):
         """Teste de requisição POST para uma matricula"""
         dados = {

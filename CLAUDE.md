@@ -31,7 +31,7 @@ python popular_banco_cursos.py       # seed courses
 
 ## Architecture
 
-- **Routing** (`setup/urls.py`): a DRF `DefaultRouter` registers the three ModelViewSets with basenames `Estudantes`, `Cursos`, `Matricula` — use these for `reverse()` (e.g. `reverse('Estudantes-list')`, `reverse('Cursos-detail', args=[pk])`). The nested lists `/estudantes/<pk>/matriculas/` and `/cursos/<pk>/matriculas/` are separate `ListAPIView`s with no URL name.
+- **Routing** (`setup/urls.py`): a DRF `DefaultRouter` registers the three ModelViewSets with basenames `Estudantes`, `Cursos`, `Matriculas` — use these for `reverse()` (e.g. `reverse('Estudantes-list')`, `reverse('Cursos-detail', args=[pk])`). The nested lists `/estudantes/<pk>/matriculas/` and `/cursos/<pk>/matriculas/` are separate `ListAPIView`s with no URL name.
 - **Auth/permissions** (global, in `REST_FRAMEWORK` settings): HTTP Basic auth only. Default permission is `escola.permissions.PermissoesModeloComLeitura`, which extends `DjangoModelPermissions` so that **GET also requires `view_<model>` permission** — plain authenticated users without model perms get 403. Exception: `CursoViewSet` overrides with `IsAuthenticatedOrReadOnly` (public reads).
 - **Throttling**: global `anon` 20/day and `user` 50/day; `MatriculaViewSet` uses `MatriculaAnonRateThrottle` (5/day for anon). `MatriculaViewSet` only allows `get`/`post` (`http_method_names`).
 - **Versioning**: `QueryParameterVersioning` — `?version=v2` on `/estudantes/` switches to `EstudanteSerializerV2` (omits `cpf` and `data_nascimento`). Other endpoints are unversioned.
